@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { inr } from "@/lib/format";
 
-const PALETTE = ["#4338CA", "#0D9488", "#E8701A", "#9F1239", "#C9962B", "#0EA5E9"];
+const PALETTE = ["#162951", "#F67D20", "#BA5004", "#0E7490", "#4F6BB5", "#F7B267"];
 export const ChartCard = ({ title, children, empty }: { title: string; children: React.ReactNode; empty?: boolean }) => (
   <div className="card p-4">
     <h3 className="mb-3 text-sm font-semibold text-slate-700">{title}</h3>

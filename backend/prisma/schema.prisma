@@ -5,6 +5,7 @@ generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "cjs"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -17,6 +18,7 @@ enum RoleName {
   SUPER_ADMIN
   ADMIN
   STUDENT
+  COLLEGE
 }
 
 enum StudentStatus {
@@ -186,6 +188,11 @@ model College {
   state      String?
   isActive   Boolean          @default(true)
   isDemo     Boolean          @default(false)
+  // Agreement with the consultancy (college portal access is granted by the Super Admin)
+  contactPerson String?
+  contactEmail  String?
+  contactPhone  String?
+  agreementDate DateTime?        @db.Date
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
   deletedAt  DateTime?

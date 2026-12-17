@@ -49,6 +49,17 @@ settings.post(
   })
 );
 
+settings.post(
+  "/founder-photo",
+  uploadSingle,
+  asyncHandler(async (req, res) => {
+    const { mime } = validateUpload(req.file, { imageOnly: true });
+    await storage.put("branding/founder", req.file!.buffer, mime);
+    await audit(req, { action: "settings.founder-photo", entity: "SystemSettings", entityId: "founder-photo" });
+    res.json({ ok: true });
+  })
+);
+
 // ───────────────────────── Support tickets ─────────────────────────
 export const tickets = Router();
 tickets.use(requirePermission("tickets.manage"));

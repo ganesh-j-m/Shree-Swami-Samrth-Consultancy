@@ -1,13 +1,5 @@
-
-import { lazy, Suspense } from "react";
-import {
-  Navigate,
-  Outlet,
-  Route,
-  Routes,
-  useLocation,
-} from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { lazy, Suspense, useEffect } from "react";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { homeFor, useAuth, type Role } from "@/lib/auth";
 import { Spinner } from "@/components/ui";
 import PublicLayout from "@/layouts/PublicLayout";
@@ -49,89 +41,49 @@ const Activity = lazy(() => import("@/pages/admin/Activity"));
 const Staff = lazy(() => import("@/pages/admin/Staff"));
 const Settings = lazy(() => import("@/pages/admin/Settings"));
 
-const Fallback = () => (
-  <div className="flex min-h-[40vh] items-center justify-center">
-    <Spinner />
-  </div>
-);
+const CollegeHome = lazy(() => import("@/pages/college/Dashboard"));
+const CollegeStudents = lazy(() => import("@/pages/college/Students"));
+const CollegeStudentDetail = lazy(() => import("@/pages/college/StudentDetail"));
+const CollegeApplications = lazy(() => import("@/pages/college/Applications"));
+const CollegeAccount = lazy(() => import("@/pages/college/Account"));
 
-function PageTransition({ children }: { children: React.ReactNode }) {
-  const location = useLocation();
+/** Warm the other route chunks while the browser is idle, so later clicks open instantly. */
+const PREFETCH: Record<string, (() => Promise<unknown>)[]> = {
+  public: [() => import("@/pages/public/Login"), () => import("@/pages/public/Register"), () => import("@/pages/public/PublicScholarships")],
+  STUDENT: [() => import("@/pages/student/Registration"), () => import("@/pages/student/Payments"), () => import("@/pages/student/Scholarships"), () => import("@/pages/student/Applications"), () => import("@/pages/student/Notifications"), () => import("@/pages/student/Support"), () => import("@/pages/student/Account")],
+  COLLEGE: [() => import("@/pages/college/Students"), () => import("@/pages/college/StudentDetail"), () => import("@/pages/college/Applications"), () => import("@/pages/college/Account")],
+  ADMIN: [() => import("@/pages/admin/Students"), () => import("@/pages/admin/StudentDetail"), () => import("@/pages/admin/Scholarships"), () => import("@/pages/admin/Applications"), () => import("@/pages/admin/Payments"), () => import("@/pages/admin/Reports"), () => import("@/pages/admin/Colleges"), () => import("@/pages/admin/Certificates"), () => import("@/pages/admin/Settings")],
+};
 
-  return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={location.pathname}
-        initial={{ opacity: 0, y: 5 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.16, ease: "easeOut" }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
-  );
-}
+const Fallback = () => <div className="flex h-64 items-center justify-center"><Spinner /></div>;
 
 function Guard({ roles }: { roles: Role[] }) {
   const { user, loading } = useAuth();
   const loc = useLocation();
-
   if (loading) return <Fallback />;
-
-  if (!user) {
-    return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
-  }
-
-  if (!roles.includes(user.role)) {
-    return <Navigate to={homeFor(user.role)} replace />;
-  }
-
-  if (
-    user.mustChangePassword &&
-    loc.pathname !== "/change-password"
-  ) {
-    return <Navigate to="/change-password" replace />;
-  }
-
+  if (!user) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
+  if (!roles.includes(user.role)) return <Navigate to={homeFor(user.role)} replace />;
+  if (user.mustChangePassword && loc.pathname !== "/change-password") return <Navigate to="/change-password" replace />;
   return <Outlet />;
 }
 
-export function NeedsPermission({
-  permission,
-  superOnly,
-  children,
-}: {
-  permission?: string | string[];
-  superOnly?: boolean;
-  children: React.ReactNode;
-}) {
+/** Page that needs a specific permission; shows a friendly message instead of a broken screen. */
+export function NeedsPermission({ permission, superOnly, children }: { permission?: string | string[]; superOnly?: boolean; children: React.ReactNode }) {
   const { user, can } = useAuth();
-
-  const ok = superOnly
-    ? user?.role === "SUPER_ADMIN"
-    : permission
-      ? [permission].flat().some(can)
-      : true;
-
+  const ok = superOnly ? user?.role === "SUPER_ADMIN" : permission ? [permission].flat().some(can) : true;
   if (ok) return <>{children}</>;
-
-  return (
-    <div className="card p-10 text-center text-slate-500">
-      <h2 className="text-lg font-bold text-slate-800">
-        Access restricted
-      </h2>
-      <p className="mt-2 text-sm">
-        Your account does not have permission to use this module.
-        Ask a Super Admin to grant access.
-      </p>
-    </div>
-  );
+  return <div className="card p-10 text-center text-slate-500"><h2 className="text-lg font-bold text-slate-800">Access restricted</h2><p className="mt-2 text-sm">Your account does not have permission to use this module. Ask a Super Admin to grant access.</p></div>;
 }
 
 export default function App() {
   const { user } = useAuth();
-
+  const group = !user ? "public" : user.role === "SUPER_ADMIN" ? "ADMIN" : user.role;
+  useEffect(() => {
+    const run = () => PREFETCH[group]?.forEach((f) => f().catch(() => {}));
+    const w = window as any;
+    const id = w.requestIdleCallback ? w.requestIdleCallback(run, { timeout: 3000 }) : setTimeout(run, 1500);
+    return () => (w.cancelIdleCallback ? w.cancelIdleCallback(id) : clearTimeout(id));
+  }, [group]);
   return (
     <Suspense fallback={<Fallback />}>
       <Routes>
@@ -143,30 +95,13 @@ export default function App() {
           <Route path="/privacy" element={<Policies kind="privacyPolicy" />} />
           <Route path="/terms" element={<Policies kind="terms" />} />
           <Route path="/refund-policy" element={<Policies kind="refundPolicy" />} />
-
-          <Route
-            path="/login"
-            element={
-              user
-                ? <Navigate to={homeFor(user.role)} replace />
-                : <Login />
-            }
-          />
-
-          <Route
-            path="/register"
-            element={
-              user
-                ? <Navigate to={homeFor(user.role)} replace />
-                : <Register />
-            }
-          />
-
+          <Route path="/login" element={user ? <Navigate to={homeFor(user.role)} replace /> : <Login />} />
+          <Route path="/register" element={user ? <Navigate to={homeFor(user.role)} replace /> : <Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ForgotPassword reset />} />
         </Route>
 
-        <Route element={<Guard roles={["STUDENT", "ADMIN", "SUPER_ADMIN"]} />}>
+        <Route element={<Guard roles={["STUDENT", "ADMIN", "SUPER_ADMIN", "COLLEGE"]} />}>
           <Route path="/change-password" element={<ChangePassword />} />
         </Route>
 
@@ -183,14 +118,24 @@ export default function App() {
           </Route>
         </Route>
 
+        <Route element={<Guard roles={["COLLEGE"]} />}>
+          <Route path="/college" element={<PortalLayout kind="college" />}>
+            <Route index element={<CollegeHome />} />
+            <Route path="students" element={<CollegeStudents />} />
+            <Route path="students/:id" element={<CollegeStudentDetail />} />
+            <Route path="applications" element={<CollegeApplications />} />
+            <Route path="account" element={<CollegeAccount />} />
+          </Route>
+        </Route>
+
         <Route element={<Guard roles={["ADMIN", "SUPER_ADMIN"]} />}>
           <Route path="/admin" element={<PortalLayout kind="admin" />}>
             <Route index element={<Dashboard />} />
             <Route path="students" element={<NeedsPermission permission="students.view"><Students /></NeedsPermission>} />
             <Route path="students/:id" element={<NeedsPermission permission="students.view"><StudentDetail /></NeedsPermission>} />
-            <Route path="scholarships" element={<NeedsPermission permission={["scholarships.manage", "applications.manage", "results.update", "students.view"]}><Scholarships /></NeedsPermission>} />
-            <Route path="applications" element={<NeedsPermission permission={["applications.manage", "results.update"]}><Applications /></NeedsPermission>} />
-            <Route path="verifications" element={<NeedsPermission permission={["awards.verify", "results.update"]}><Verifications /></NeedsPermission>} />
+            <Route path="scholarships" element={<NeedsPermission permission={["scholarships.manage","applications.manage","results.update","students.view"]}><Scholarships /></NeedsPermission>} />
+            <Route path="applications" element={<NeedsPermission permission={["applications.manage","results.update"]}><Applications /></NeedsPermission>} />
+            <Route path="verifications" element={<NeedsPermission permission={["awards.verify","results.update"]}><Verifications /></NeedsPermission>} />
             <Route path="payments" element={<NeedsPermission permission="payments.view"><Payments /></NeedsPermission>} />
             <Route path="certificates" element={<NeedsPermission permission="certificates.manage"><Certificates /></NeedsPermission>} />
             <Route path="notify" element={<NeedsPermission permission="notifications.send"><Notify /></NeedsPermission>} />
@@ -201,6 +146,7 @@ export default function App() {
             <Route path="activity" element={<NeedsPermission superOnly><Activity /></NeedsPermission>} />
             <Route path="staff" element={<NeedsPermission superOnly><Staff /></NeedsPermission>} />
             <Route path="settings" element={<NeedsPermission superOnly><Settings /></NeedsPermission>} />
+            <Route path="website" element={<NeedsPermission superOnly><Settings key="w" initial="website" /></NeedsPermission>} />
           </Route>
         </Route>
 

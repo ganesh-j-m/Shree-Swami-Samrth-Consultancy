@@ -20,7 +20,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 export async function sendEmail(to: string, subject: string, message: string, brand: string) {
   const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
-    <div style="background:#1E2B55;color:#fff;padding:16px 20px;font-size:16px;font-weight:bold">${esc(brand)}</div>
+    <div style="background:#162951;color:#fff;padding:16px 20px;font-size:16px;font-weight:bold">${esc(brand)}</div>
     <div style="padding:20px;color:#111827;font-size:15px;line-height:1.55">
       <p style="margin:0 0 8px;font-weight:bold">${esc(subject)}</p>
       <p style="margin:0;white-space:pre-line">${esc(message)}</p>

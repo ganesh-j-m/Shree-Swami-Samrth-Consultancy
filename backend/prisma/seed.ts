@@ -27,7 +27,7 @@ const daysFromNow = (d: number) => new Date(Date.now() + d * 864e5);
 const hash = (p: string) => bcrypt.hash(p, 12);
 
 async function seedBase() {
-  for (const name of ["SUPER_ADMIN", "ADMIN", "STUDENT"] as const) {
+  for (const name of ["SUPER_ADMIN", "ADMIN", "STUDENT", "COLLEGE"] as const) {
     await prisma.role.upsert({ where: { name }, create: { name, description: name.replace("_", " ") }, update: {} });
   }
   for (const [code, description] of PERMISSION_LIST) {
@@ -70,7 +70,7 @@ async function seedDemo() {
     create: { loginId: "ADMIN001", fullName: "Demo Staff Member", email: "admin.demo@example.com", passwordHash: await hash(pw.admin), roleId: roles.ADMIN, mustChangePassword: mustChange, isDemo: true },
     update: {},
   });
-  const adminPerms = ["students.view", "students.create", "students.edit", "documents.verify", "applications.manage", "results.update", "awards.verify", "payments.view", "notifications.send", "reports.view", "certificates.manage", "tickets.manage", "colleges.manage", "scholarships.manage"];
+  const adminPerms = PERMISSION_LIST.map((p) => p[0]); // demo Admin gets every Admin-level permission (full access)
   const perms = await prisma.permission.findMany({ where: { code: { in: adminPerms } } });
   await prisma.userPermission.createMany({ data: perms.map((p) => ({ userId: admin.id, permissionId: p.id })), skipDuplicates: true });
 
@@ -89,10 +89,18 @@ async function seedDemo() {
     colleges.push(await prisma.college.upsert({ where: { name }, create: { name, university, district, state: "Maharashtra", isDemo: true }, update: {} }));
   }
 
+  // ── College portal demo login (agreement details are demo placeholders) ──
+  await prisma.college.update({ where: { id: colleges[0].id }, data: { contactPerson: "DEMO Principal", contactEmail: "principal.demo@example.com", agreementDate: new Date(Date.UTC(new Date().getFullYear(), 5, 1)) } });
+  await prisma.user.upsert({
+    where: { loginId: "COLLEGE001" },
+    create: { loginId: "COLLEGE001", fullName: "DEMO College Coordinator", email: "college.demo@example.com", collegeScope: [colleges[0].id], passwordHash: await hash(pw.admin), roleId: roles.COLLEGE, mustChangePassword: mustChange, isDemo: true },
+    update: { collegeScope: [colleges[0].id] },
+  });
+
   // ── Scholarships (all DEMO) ──
   const schData = [
     { name: "DEMO Merit Excellence Scholarship", provider: "DEMO Foundation", category: "MERIT_BASED", amount: 25000, deadline: daysFromNow(40), status: "ACTIVE", eligibility: "Minimum 75% in the previous year.", docs: ["Marksheet", "College ID", "Bonafide certificate"] },
-    { name: "DEMO Need-Based Support Grant", provider: "DEMO Trust", category: "NEED_BASED", amount: 15000, deadline: daysFromNow(5), status: "ACTIVE", eligibility: "Family annual income below ₹2,50,000.", docs: ["Income certificate", "Marksheet"] },
+    { name: "DEMO Need-Based Support Grant", provider: "DEMO Trust", category: "NEED_BASED", amount: 15000, deadline: daysFromNow(5), status: "ACTIVE", eligibility: "Family income within the limit set by the provider (details shared after registration).", docs: ["Income certificate", "Marksheet"] },
     { name: "DEMO Corporate Future Leaders", provider: "DEMO Corp Ltd", category: "CORPORATE", amount: 50000, deadline: daysFromNow(60), status: "ACTIVE", eligibility: "Engineering / Computer Science students.", docs: ["Marksheet", "Resume"] },
     { name: "DEMO College Alumni Scholarship", provider: "DEMO Alumni Association", category: "COLLEGE", amount: 10000, deadline: daysFromNow(20), status: "ACTIVE", eligibility: "Students of partner colleges.", docs: ["College ID"] },
     { name: "DEMO Private Women in STEM Award", provider: "DEMO Private Trust", category: "PRIVATE", amount: 30000, deadline: daysFromNow(90), status: "UPCOMING", eligibility: "Female students in science streams.", docs: ["Marksheet", "Bonafide certificate"] },
@@ -211,7 +219,7 @@ async function main() {
   if (demoAllowed) await seedDemo();
   else console.log("• Demo data skipped (production). Set ALLOW_DEMO_SEED=true to force.");
   console.log("\nDemo logins (passwords are in your .env DEMO_* variables):");
-  console.log("  SUPER ADMIN : SUPERADMIN001\n  ADMIN       : ADMIN001\n  STUDENT     : STUDENT001  (registered, certificate issued)\n              STUDENT009 (profile submitted, unpaid) · STUDENT011 (draft)");
+  console.log("  SUPER ADMIN : SUPERADMIN001\n  ADMIN       : ADMIN001\n  COLLEGE     : COLLEGE001  (same password as ADMIN001)\n  STUDENT     : STUDENT001  (registered, certificate issued)\n              STUDENT009 (profile submitted, unpaid) · STUDENT011 (draft)");
 }
 
 main()

@@ -51,9 +51,21 @@ export function clearSessionCookie(res: Response) {
 
 /** Loads the current user from the HTTP-only session cookie. Re-checks the database on every request so
  *  deactivation, permission changes and password resets take effect immediately. */
+/** Short-lived cache so a burst of clicks does not re-run the 3-table user lookup each time (5 s; cleared on logout/disable via tokenVersion). */
+const userCache = new Map<string, { exp: number; user: AuthUser }>();
+export const clearUserCache = () => userCache.clear();
+
 export async function loadUser(req: Request): Promise<AuthUser | null> {
   const token = req.cookies?.[COOKIE_NAME];
   if (!token) return null;
+  const hit = userCache.get(token);
+  if (hit && hit.exp > Date.now()) return hit.user;
+  const u = await loadUserUncached(token);
+  if (u) { if (userCache.size > 500) userCache.clear(); userCache.set(token, { exp: Date.now() + 5000, user: u }); }
+  return u;
+}
+
+async function loadUserUncached(token: string): Promise<AuthUser | null> {
   let payload: jwt.JwtPayload;
   try {
     payload = jwt.verify(token, env.JWT_SECRET, { issuer: "scholarship-consultancy" }) as jwt.JwtPayload;

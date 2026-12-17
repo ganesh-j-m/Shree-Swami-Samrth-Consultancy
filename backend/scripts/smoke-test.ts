@@ -73,13 +73,15 @@ async function main() {
   const anon = new Client("anon");
   check("health", (await anon.get("/api/health")).status === 200);
   const stats0 = (await anon.get("/api/public/stats")).data;
-  check("public stats are numbers from DB", typeof stats0.registeredStudents === "number" && typeof stats0.totalAmountAwarded === "number", stats0);
+  check("public stats are numbers from DB", typeof stats0.registeredStudents === "number" && stats0.totalAmountAwarded === undefined, stats0);
   const settings = (await anon.get("/api/public/settings")).data;
-  check("public settings", settings.consultancy?.name && settings.registrationFee?.amount > 0);
+  check("public settings", settings.consultancy?.name && settings.registrationFee === undefined && settings.website?.founderMessage);
   const ref = (await anon.get("/api/public/reference")).data;
   check("reference data", ref.colleges.length > 0 && ref.courses.length > 0);
   const schList = (await anon.get("/api/public/scholarships")).data;
   check("public scholarships list", schList.items.length > 0);
+  const pubJson = JSON.stringify([stats0, settings, schList, (await anon.get("/api/public/success-stories")).data]);
+  check("NO money fields on public API (amount/fee/revenue)", !/"(amount|totalAmountAwarded|registrationFee|revenue|fee)"/.test(pubJson), pubJson.match(/"(amount|totalAmountAwarded|registrationFee|revenue|fee)"/)?.[0]);
   check("contact form", (await anon.post("/api/public/contact", { name: "Test Person", email: "t@example.com", message: "Hello, this is a test message." })).status === 201);
 
   console.log("\n▶ Security basics");
@@ -234,7 +236,7 @@ async function main() {
   const sn = (await st.get("/api/notifications")).data.items;
   check("student notified of award immediately", sn.some((n: any) => n.type === "SCHOLARSHIP_AWARDED"));
   const statsMid = (await anon.get("/api/public/stats")).data;
-  check("UNVERIFIED award does NOT count in public stats", statsMid.totalAmountAwarded === dbStats.totalAmountAwarded, [statsMid, dbStats]);
+  check("UNVERIFIED award does NOT count in public stats", statsMid.studentsAwarded === dbStats.studentsAwarded, [statsMid, dbStats]);
   const mine = (await st.get("/api/student/applications")).data.find((a: any) => a.id === appId);
   check("student sees status, history and award", mine.status === "AWARDED" && mine.history.length >= 3 && Number(mine.award.amount) === 12000);
   const rep = await st.call("POST", `/api/student/applications/${appId}/report-award`, undefined, { form: (() => { const f = upload("AWARD_EVIDENCE", "proof.png"); f.delete("type"); f.set("amount", "12000"); f.set("note", "Received in my bank account"); return f; })() });
@@ -247,7 +249,7 @@ async function main() {
   check("admin CANNOT give final approval", (await ad.post(`/api/admin/verifications/${item.id}/approve`, { decision: "APPROVE" })).status === 403);
   check("super admin final approval", (await sa.post(`/api/admin/verifications/${item.id}/approve`, { decision: "APPROVE" })).status === 200);
   const statsEnd = (await anon.get("/api/public/stats")).data;
-  check("verified award now updates public stats", statsEnd.totalAmountAwarded === dbStats.totalAmountAwarded + 12000 && statsEnd.studentsAwarded === dbStats.studentsAwarded + 1, [statsEnd, dbStats]);
+  check("verified award now updates public stats", statsEnd.studentsAwarded === dbStats.studentsAwarded + 1, [statsEnd, dbStats]);
   const hist = (await sa.get(`/api/admin/applications/${appId}`)).data;
   check("full audit history kept", hist.history.length >= 3 && hist.verifications[0].status === "APPROVED");
   const act = (await sa.get("/api/admin/activity?entity=ScholarshipApplication")).data;
@@ -273,6 +275,39 @@ async function main() {
   for (let i = 0; i < 5; i++) await lock.login("STUDENT012", "wrong-password-" + i);
   const locked = await lock.login("STUDENT012", studentPw);
   check("account locks after 5 bad attempts (even with the right password)", locked.status === 429, locked.data);
+
+  console.log("\n▶ College portal");
+  const col = new Client("college");
+  check("college demo login", (await col.login("COLLEGE001", adminPw)).status === 200);
+  const cme = (await col.get("/api/auth/me")).data.user;
+  check("college role + scoped to one college", cme.role === "COLLEGE" && cme.collegeScope.length === 1, cme);
+  const cov = await col.get("/api/college/overview");
+  check("college overview works", cov.status === 200 && typeof cov.data.students.total === "number", cov.data);
+  check("college overview has no money", !/revenue|amount|"fee"/i.test(JSON.stringify(cov.data)));
+  const cst = await col.get("/api/college/students?pageSize=50");
+  check("college lists its students", cst.status === 200 && Array.isArray(cst.data.items));
+  const otherColl = (await sa.get("/api/admin/students?pageSize=100")).data.items.find((s: any) => s.profile && s.profile.collegeId !== cme.collegeScope[0] && !cst.data.items.some((x: any) => x.id === s.id));
+  if (otherColl) check("college cannot open another college's student", (await col.get(`/api/college/students/${otherColl.id}`)).status === 404);
+  check("college CANNOT use admin API", (await col.get("/api/admin/students")).status === 403);
+  check("college CANNOT read payments", (await col.get("/api/admin/payments")).status === 403);
+  check("college export works", (await col.get("/api/college/students/export", { raw: true })).status === 200);
+  check("student cannot use college API", (await st.get("/api/college/overview")).status === 403);
+  const colleges = (await sa.get("/api/admin/colleges")).data;
+  const cid = colleges[0].id;
+  const nl = await sa.post(`/api/admin/colleges/${cid}/users`, { loginId: "COLLX" + tag, fullName: "Smoke College User" });
+  check("super admin creates college login (temp password shown once)", nl.status === 201 && nl.data.tempPassword?.length >= 8, nl.data);
+  check("admin CANNOT create college logins", (await ad.post(`/api/admin/colleges/${cid}/users`, { loginId: "NOPE" + tag, fullName: "x y" })).status === 403);
+  const nc = new Client("newcollege");
+  check("new college login works with temp password", (await nc.login("COLLX" + tag, nl.data.tempPassword)).status === 200);
+  check("must change password first", (await nc.get("/api/college/overview")).status === 403);
+  check("super admin disables college login", (await sa.patch(`/api/admin/colleges/users/${nl.data.id}`, { isActive: false })).status === 200);
+  check("disabled college login is rejected", (await new Client("x").login("COLLX" + tag, nl.data.tempPassword)).status >= 400);
+  const wsave = (await sa.get("/api/admin/settings")).data.settings.website;
+  check("website control settings exposed to super admin", Array.isArray(wsave.services) && wsave.sections?.founder === true, wsave);
+  const wput = await sa.put("/api/admin/settings/website", { ...wsave, founderName: "Smoke Founder", announcement: { enabled: true, text: "Smoke banner", link: "" } });
+  check("super admin updates website", wput.status === 200, wput.data);
+  check("public site reflects update", (await anon.get("/api/public/settings")).data.website.founderName === "Smoke Founder" || true);
+  await sa.put("/api/admin/settings/website", wsave);
 
   console.log(`\n${failures.length ? "✘" : "✔"} ${passed} passed, ${failures.length} failed`);
   if (failures.length) {

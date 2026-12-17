@@ -4,15 +4,16 @@ import { api } from "@/lib/api";
 import { useFetch, useTitle } from "@/lib/hooks";
 import { useToast } from "@/lib/toast";
 import { Field, PageHeader, Skeleton } from "@/components/ui";
+import WebsiteControl from "./WebsiteControl";
 
 const TABS = ["consultancy", "registrationFee", "notifications", "certificate", "website", "privacy", "academic years", "integrations"] as const;
 
-export default function Settings() {
+export default function Settings({ initial = "consultancy" }: { initial?: string }) {
   useTitle("Settings");
   const t = useToast();
   const { data, loading, reload } = useFetch<any>("/admin/settings");
   const { data: years, reload: ry } = useFetch<any[]>("/admin/reference/academic-years");
-  const [tab, setTab] = useState<string>("consultancy");
+  const [tab, setTab] = useState<string>(initial);
   const [v, setV] = useState<any>(null);
   const [y, setY] = useState({ label: "", startDate: "", endDate: "", isCurrent: false });
   useEffect(() => { if (data?.settings && (TABS as readonly string[]).includes(tab) && data.settings[tab]) setV(structuredClone(data.settings[tab])); }, [data, tab]);
@@ -29,18 +30,16 @@ export default function Settings() {
   return (
     <>
       <PageHeader title="System settings" subtitle="Only Super Admins can change these." />
-      <div className="mb-4 flex flex-wrap gap-1">{TABS.map((x) => <button key={x} onClick={() => { setTab(x); setV(null); }} className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize ${tab === x ? "bg-brand text-white" : "bg-white ring-1 ring-slate-200"}`}>{x.replace(/([A-Z])/g, " $1")}</button>)}</div>
+      <div className="mb-4 flex flex-wrap gap-1">{TABS.map((x) => <button key={x} onClick={() => { setTab(x); setV(null); }} className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize ${tab === x ? "bg-brand text-white" : "bg-white ring-1 ring-slate-200"}`}>{x === "website" ? "Website control" : x.replace(/([A-Z])/g, " $1")}</button>)}</div>
       {loading ? <Skeleton className="h-48" /> : (
-        <div className="card max-w-3xl space-y-4 p-6">
-          {tab === "consultancy" && v && <>{text(["name"], "Consultancy name")}{text(["tagline"], "Tagline")}{text(["address"], "Address", true)}<div className="grid gap-3 sm:grid-cols-2">{text(["email"], "Email")}{text(["phone"], "Phone")}{text(["whatsapp"], "WhatsApp")}{text(["website"], "Website")}{text(["registrationNo"], "Registration no.")}</div><p className="label">Social links</p><div className="grid gap-3 sm:grid-cols-2">{["youtube", "instagram", "facebook"].map((k) => text(["social", k], k))}</div>
-            <Field label="Logo (PNG/JPG, shown on website; certificates use the built-in emblem)"><input type="file" accept="image/png,image/jpeg" className="input" onChange={async (e) => { const fl = e.target.files?.[0]; if (!fl) return; const fd = new FormData(); fd.set("file", fl); try { await api.upload("/admin/settings/logo", fd); t.ok("Logo updated — refresh to see it"); } catch (er) { t.err(er); } }} /></Field></>}
+        <div className={`card space-y-4 p-4 sm:p-6 ${tab === "website" ? "max-w-4xl" : "max-w-3xl"}`}>
+          {tab === "consultancy" && v && <>{text(["name"], "Consultancy name")}{text(["tagline"], "Tagline")}{text(["address"], "Address", true)}<div className="grid gap-3 sm:grid-cols-2">{text(["email"], "Email")}{text(["phone"], "Phone")}{text(["whatsapp"], "WhatsApp")}{text(["website"], "Website")}{text(["registrationNo"], "Registration no.")}</div><p className="label">Social links</p><div className="grid gap-3 sm:grid-cols-2">{["youtube", "instagram", "facebook"].map((k) => text(["social", k], k))}</div> </>}
           {tab === "registrationFee" && v && <>{text(["amount"], "Registration fee (₹)", false, "number")}{text(["description"], "Description shown on receipt")}<p className="text-xs text-slate-500">Changing the fee affects new payments only.</p></>}
           {tab === "notifications" && v && <>{[["emailEnabled", "Send email notifications"], ["smsEnabled", "Send SMS notifications"], ["whatsappEnabled", "Send WhatsApp notifications"]].map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!v[k]} onChange={(e) => setV({ ...v, [k]: e.target.checked })} />{l}</label>)}<p className="text-xs text-slate-500">A channel also needs provider credentials in the server .env (see Integrations). Without them messages are recorded as SKIPPED.</p></>}
           {tab === "certificate" && v && <>{text(["title"], "Certificate title")}{text(["signatoryName"], "Signatory name")}{text(["signatoryTitle"], "Signatory title")}{text(["footerNote"], "Extra footer note", true)}<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">The statement that this is a consultancy registration only (not a government or scholarship certificate) is fixed and cannot be removed.</p></>}
-          {tab === "website" && v && <>{text(["heroTitle"], "Hero headline")}{text(["heroSubtitle"], "Hero sub-text", true)}{text(["mission"], "Mission", true)}{text(["vision"], "Vision", true)}
-            <p className="label">FAQ</p>{v.faq.map((q: any, i: number) => <div key={i} className="space-y-1 rounded-xl border p-3"><input className="input" placeholder="Question" value={q.q} onChange={(e) => { const n = structuredClone(v); n.faq[i].q = e.target.value; setV(n); }} /><textarea className="input" rows={2} placeholder="Answer" value={q.a} onChange={(e) => { const n = structuredClone(v); n.faq[i].a = e.target.value; setV(n); }} /><button className="text-xs text-red-600" onClick={() => setV({ ...v, faq: v.faq.filter((_: any, j: number) => j !== i) })}>Remove</button></div>)}<button className="btn-secondary" onClick={() => setV({ ...v, faq: [...v.faq, { q: "", a: "" }] })}>Add FAQ</button></>}
+          {tab === "website" && v && <WebsiteControl v={v} setV={setV} save={save} />}
           {tab === "privacy" && v && <>{text(["privacyPolicy"], "Privacy policy", true)}{text(["terms"], "Terms & conditions", true)}{text(["refundPolicy"], "Refund policy", true)}</>}
-          {(TABS as readonly string[]).slice(0, 6).includes(tab) && v && <button className="btn-primary" onClick={save}>Save settings</button>}
+          {(TABS as readonly string[]).slice(0, 6).includes(tab) && tab !== "website" && v && <button className="btn-primary" onClick={save}>Save settings</button>}
 
           {tab === "academic years" && <>
             <ul className="divide-y rounded-xl border">{years?.map((a) => <li key={a.id} className="flex items-center justify-between px-4 py-2 text-sm"><span className="font-semibold">{a.label}</span>{a.isCurrent ? <span className="badge bg-emerald-50 text-emerald-700">Current</span> : <button className="btn-secondary px-3 py-1" onClick={() => api.post(`/admin/reference/academic-years/${a.id}/current`).then(ry).catch(t.err)}>Make current</button>}</li>)}</ul>

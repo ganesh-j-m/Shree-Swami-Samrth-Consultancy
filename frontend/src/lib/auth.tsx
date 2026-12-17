@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "./api";
 
-export type Role = "SUPER_ADMIN" | "ADMIN" | "STUDENT";
+export type Role = "SUPER_ADMIN" | "ADMIN" | "STUDENT" | "COLLEGE";
 export interface User {
   id: string; loginId: string; fullName: string | null; role: Role; mustChangePassword: boolean;
   permissions?: string[]; collegeScope?: number[]; student?: { id: string; status: string } | null;
@@ -14,7 +14,7 @@ interface Ctx {
 }
 const AuthCtx = createContext<Ctx>(null!);
 export const useAuth = () => useContext(AuthCtx);
-export const homeFor = (role: Role) => (role === "STUDENT" ? "/student" : "/admin");
+export const homeFor = (role: Role) => (role === "STUDENT" ? "/student" : role === "COLLEGE" ? "/college" : "/admin");
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);

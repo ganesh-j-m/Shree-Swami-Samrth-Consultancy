@@ -196,10 +196,10 @@ export async function toPdf(r: Report): Promise<Buffer> {
   const W = doc.page.width - 60;
   const colW = W / r.columns.length;
   const header = () => {
-    doc.fillColor("#1E2B55").font("Helvetica-Bold").fontSize(14).text(`${consultancy.name} — ${r.title}`, 30, 30);
+    doc.fillColor("#162951").font("Helvetica-Bold").fontSize(14).text(`${consultancy.name} — ${r.title}`, 30, 30);
     doc.font("Helvetica").fontSize(8).fillColor("#666").text(`Generated ${new Date().toLocaleString("en-IN")}  |  ${r.rows.length} rows`, 30, 50);
     const y = 68;
-    doc.rect(30, y, W, 18).fill("#1E2B55");
+    doc.rect(30, y, W, 18).fill("#162951");
     doc.fillColor("#fff").font("Helvetica-Bold").fontSize(7.5);
     r.columns.forEach((c, i) => doc.text(c, 33 + i * colW, y + 5, { width: colW - 4, height: 12, ellipsis: true, lineBreak: false }));
     return y + 22;

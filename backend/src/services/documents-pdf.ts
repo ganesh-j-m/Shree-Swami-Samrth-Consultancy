@@ -1,3 +1,5 @@
+import path from "node:path";
+import fs from "node:fs";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import { env } from "../config/env";
@@ -6,9 +8,10 @@ import { notFound } from "../lib/http";
 import { storage } from "../lib/storage";
 import { getSetting } from "./settings";
 
-const NAVY = "#1E2B55";
-const GOLD = "#C9962B";
-const SAFFRON = "#E8701A";
+const NAVY = "#162951";
+const GOLD = "#BA5004";
+const SAFFRON = "#F67D20";
+const LOGO_MARK = path.join(__dirname, "../../assets/logo-mark.png"); // official logo emblem
 
 const toBuffer = (doc: PDFKit.PDFDocument) =>
   new Promise<Buffer>((resolve, reject) => {
@@ -24,6 +27,10 @@ const dmy = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { day:
 
 /** Vector version of the consultancy emblem (lotus over an open book), drawn at (x, y) with the given size in points. */
 function drawEmblem(doc: PDFKit.PDFDocument, x: number, y: number, size: number) {
+  if (fs.existsSync(LOGO_MARK)) {
+    doc.image(LOGO_MARK, x, y, { fit: [size, size], align: "center", valign: "center" });
+    return;
+  }
   doc.save();
   doc.translate(x, y).scale(size / 200);
   doc.circle(100, 100, 94).lineWidth(4).stroke(NAVY);
@@ -65,7 +72,7 @@ export async function renderCertificatePdf(certificateId: string): Promise<{ pdf
   doc.rect(26, 26, W - 52, H - 52).lineWidth(1).stroke(GOLD);
 
   // Header
-  const logo = await loadLogo();
+  const logo = null as Buffer | null; // the official logo (assets/logo-mark.png) is always used
   if (logo) {
     try {
       doc.image(logo, W / 2 - 32, 40, { fit: [64, 64], align: "center" });

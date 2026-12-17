@@ -4,6 +4,10 @@ import { prisma } from "../../lib/prisma";
 import { asyncHandler, badRequest, emptyToUndef, idParam, notFound, validate, vq } from "../../lib/http";
 import { pageArgs, pageQuery, paged, plain } from "../../lib/pagination";
 import { audit } from "../../lib/audit";
+import bcrypt from "bcryptjs";
+import { randomPassword } from "../../lib/crypto";
+import { conflict } from "../../lib/http";
+import { BCRYPT_ROUNDS, roleId } from "../../services/students";
 import { requirePermission, requireSuperAdmin } from "../../middleware/auth";
 import { notifyUsers, NotificationType } from "../../services/notify";
 
@@ -103,6 +107,10 @@ const collegeBody = z.object({
   university: opt(z.string().trim().max(200)),
   district: opt(z.string().trim().max(80)),
   state: opt(z.string().trim().max(80)),
+  contactPerson: opt(z.string().trim().max(100)),
+  contactEmail: opt(z.string().trim().toLowerCase().email().max(120)),
+  contactPhone: opt(z.string().trim().max(20)),
+  agreementDate: opt(z.coerce.date()),
   isActive: z.boolean().optional(),
 });
 
@@ -110,7 +118,8 @@ colleges.get(
   "/",
   asyncHandler(async (req, res) => {
     const rows = await prisma.$queryRaw<any[]>`
-      SELECT c.id, c.name, c.university, c.district, c.state, c."isActive", c."isDemo",
+      SELECT c.id, c.name, c.university, c.district, c.state, c."isActive", c."isDemo", c."contactPerson", c."contactEmail", c."contactPhone", c."agreementDate",
+        (SELECT count(*)::int FROM "User" u WHERE c.id = ANY(u."collegeScope") AND u."roleId" = (SELECT id FROM "Role" WHERE name = 'COLLEGE') AND u."deletedAt" IS NULL) AS logins,
         count(DISTINCT s.id)::int AS students,
         count(DISTINCT s.id) FILTER (WHERE s.status = 'REGISTERED')::int AS registered,
         count(DISTINCT a."studentId") FILTER (WHERE aw."verificationStatus" = 'APPROVED')::int AS awarded
@@ -146,6 +155,76 @@ colleges.patch(
     const c = await prisma.college.update({ where: { id }, data: req.body });
     await audit(req, { action: "college.update", entity: "College", entityId: String(id), details: { fields: Object.keys(req.body) } });
     res.json(c);
+  })
+);
+
+// ── College portal logins (Super Admin only). One college = one or more logins that see ONLY that college. ──
+const collegeLoginSelect = { id: true, loginId: true, fullName: true, email: true, mobile: true, isActive: true, lastLoginAt: true, createdAt: true } as const;
+const collegeIdParam = z.object({ id: z.coerce.number().int() });
+
+colleges.get(
+  "/:id/users",
+  requireSuperAdmin,
+  validate({ params: collegeIdParam }),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const users = await prisma.user.findMany({ where: { role: { name: "COLLEGE" }, collegeScope: { has: id }, deletedAt: null }, orderBy: { createdAt: "desc" }, select: collegeLoginSelect });
+    res.json(plain(users));
+  })
+);
+
+colleges.post(
+  "/:id/users",
+  requireSuperAdmin,
+  validate({
+    params: collegeIdParam,
+    body: z.object({
+      loginId: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{4,30}$/, "Login ID: 4–30 letters, digits, - or _"),
+      fullName: z.string().trim().min(2).max(100),
+      email: z.string().trim().toLowerCase().email().optional(),
+      mobile: z.string().trim().regex(/^[6-9]\d{9}$/).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const college = await prisma.college.findFirst({ where: { id, deletedAt: null } });
+    if (!college) throw notFound("College not found");
+    const b = req.body;
+    if (await prisma.user.findFirst({ where: { loginId: { equals: b.loginId, mode: "insensitive" } } })) throw conflict("This login ID is already taken");
+    const tempPassword = randomPassword();
+    const user = await prisma.user.create({
+      data: { loginId: b.loginId, fullName: b.fullName, email: b.email, mobile: b.mobile, collegeScope: [id], passwordHash: await bcrypt.hash(tempPassword, BCRYPT_ROUNDS), mustChangePassword: true, roleId: await roleId("COLLEGE") },
+      select: collegeLoginSelect,
+    });
+    await audit(req, { action: "college.login_create", entity: "User", entityId: user.id, details: { loginId: b.loginId, collegeId: id } });
+    res.status(201).json({ ...plain(user), tempPassword });
+  })
+);
+
+colleges.patch(
+  "/users/:userId",
+  requireSuperAdmin,
+  validate({ params: z.object({ userId: z.string().uuid() }), body: z.object({ isActive: z.boolean() }) }),
+  asyncHandler(async (req, res) => {
+    const t = await prisma.user.findFirst({ where: { id: req.params.userId, deletedAt: null, role: { name: "COLLEGE" } } });
+    if (!t) throw notFound();
+    const u = await prisma.user.update({ where: { id: t.id }, data: { isActive: req.body.isActive, tokenVersion: { increment: 1 } }, select: collegeLoginSelect });
+    await audit(req, { action: "college.login_update", entity: "User", entityId: t.id, details: { isActive: req.body.isActive } });
+    res.json(plain(u));
+  })
+);
+
+colleges.post(
+  "/users/:userId/reset-password",
+  requireSuperAdmin,
+  validate({ params: z.object({ userId: z.string().uuid() }) }),
+  asyncHandler(async (req, res) => {
+    const t = await prisma.user.findFirst({ where: { id: req.params.userId, deletedAt: null, role: { name: "COLLEGE" } } });
+    if (!t) throw notFound();
+    const tempPassword = randomPassword();
+    await prisma.user.update({ where: { id: t.id }, data: { passwordHash: await bcrypt.hash(tempPassword, BCRYPT_ROUNDS), mustChangePassword: true, tokenVersion: { increment: 1 }, failedLogins: 0, lockedUntil: null } });
+    await audit(req, { action: "college.login_reset_password", entity: "User", entityId: t.id });
+    res.json({ tempPassword });
   })
 );
 

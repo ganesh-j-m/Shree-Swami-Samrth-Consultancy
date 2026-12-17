@@ -1,3 +1,4 @@
+import { memo } from "../lib/memo";
 import { Router } from "express";
 import { z } from "zod";
 import { env, razorpayConfigured } from "../config/env";
@@ -16,10 +17,10 @@ const router = Router();
 router.get(
   "/settings",
   asyncHandler(async (_req, res) => {
-    const [consultancy, fee, website, privacy] = await Promise.all([getSetting("consultancy"), getSetting("registrationFee"), getSetting("website"), getSetting("privacy")]);
+    const [consultancy, website, privacy] = await Promise.all([getSetting("consultancy"), getSetting("website"), getSetting("privacy")]);
+    res.setHeader("Cache-Control", "public, max-age=30");
     res.json({
       consultancy,
-      registrationFee: fee,
       website,
       privacy,
       paymentMode: env.PAYMENT_MODE,
@@ -32,19 +33,21 @@ router.get(
   "/stats",
   asyncHandler(async (_req, res) => {
     res.setHeader("Cache-Control", "public, max-age=60");
-    res.json(await publicStats());
+    res.json(await memo("public:stats", 30_000, publicStats));
   })
 );
 
 router.get(
   "/reference",
   asyncHandler(async (_req, res) => {
-    const [colleges, courses, years] = await Promise.all([
-      prisma.college.findMany({ where: { isActive: true, deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, university: true, district: true } }),
-      prisma.course.findMany({ orderBy: { name: "asc" } }),
-      prisma.academicYear.findMany({ orderBy: { startDate: "desc" } }),
-    ]);
-    res.json({ colleges, courses, academicYears: years });
+    res.json(await memo("public:reference", 60_000, async () => {
+      const [colleges, courses, years] = await Promise.all([
+        prisma.college.findMany({ where: { isActive: true, deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, university: true, district: true } }),
+        prisma.course.findMany({ orderBy: { name: "asc" } }),
+        prisma.academicYear.findMany({ orderBy: { startDate: "desc" } }),
+      ]);
+      return { colleges, courses, academicYears: years };
+    }));
   })
 );
 
@@ -66,7 +69,7 @@ router.get(
       ...(q.q ? { OR: [{ name: { contains: q.q, mode: "insensitive" } }, { provider: { contains: q.q, mode: "insensitive" } }] } : {}),
     } as any;
     const [items, total] = await Promise.all([
-      prisma.scholarship.findMany({ where, orderBy: [{ deadline: "asc" }, { name: "asc" }], ...pageArgs(q), select: { id: true, name: true, provider: true, category: true, eligibility: true, requiredDocuments: true, deadline: true, amount: true, seats: true, status: true, isDemo: true } }),
+      prisma.scholarship.findMany({ where, orderBy: [{ deadline: "asc" }, { name: "asc" }], ...pageArgs(q), select: { id: true, name: true, provider: true, category: true, eligibility: true, requiredDocuments: true, deadline: true, seats: true, status: true, isDemo: true } }),
       prisma.scholarship.count({ where }),
     ]);
     res.json(plain(paged(items, total, q)));
@@ -92,7 +95,6 @@ router.get(
         name: st.profile?.fullName ?? "",
         college: st.profile?.college?.name ?? "",
         scholarship: a.application.scholarship.name,
-        amount: Number(a.amount),
         story: s.story,
         hasPhoto: st.photoConsent,
         isDemo: s.isDemo,
@@ -151,6 +153,23 @@ router.get(
   asyncHandler(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.json(plain(await verifyCertificate(req.params.code.slice(0, 80))));
+  })
+);
+
+router.get(
+  "/founder-photo",
+  asyncHandler(async (_req, res) => {
+    let data: Buffer;
+    try {
+      data = await storage.get("branding/founder");
+    } catch {
+      res.status(204).end(); // no photo uploaded: the page shows a logo placeholder
+      return;
+    }
+    res.setHeader("Content-Type", sniffMime(data) ?? "image/jpeg");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.send(data);
   })
 );
 
