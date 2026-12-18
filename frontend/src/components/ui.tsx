@@ -19,10 +19,10 @@ export function Spinner() {
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="page-head mb-6 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        <h1 className="text-2xl font-bold text-slate-900 lg:text-[26px]">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{actions}</div>
     </div>
@@ -49,12 +49,12 @@ export function ErrorBox({ message, retry }: { message: string; retry?: () => vo
 
 export function StatCard({ label, value, icon, hint, loading }: { label: string; value: ReactNode; icon?: ReactNode; hint?: string; loading?: boolean }) {
   return (
-    <motion.div whileHover={{ y: -3 }} className="card p-4 hover:shadow-lg">
+    <motion.div whileHover={{ y: -3 }} className="card stat p-5 hover:shadow-lg">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-        {icon && <span className="rounded-lg bg-brand-soft p-2 text-brand">{icon}</span>}
+        {icon && <span className="stat-icon rounded-xl p-2.5">{icon}</span>}
       </div>
-      {loading ? <Skeleton className="mt-2 h-8 w-24" /> : <p className="mt-2 text-2xl font-bold text-slate-900">{typeof value === "number" || (typeof value === "string" && /^[\d,]+$/.test(value)) ? <CountUp to={Number(String(value).replace(/,/g, ""))} /> : value}</p>}
+      {loading ? <Skeleton className="mt-2 h-8 w-24" /> : <p className="mt-3 text-3xl font-extrabold text-slate-900">{typeof value === "number" || (typeof value === "string" && /^[\d,]+$/.test(value)) ? <CountUp to={Number(String(value).replace(/,/g, ""))} /> : value}</p>}
       {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
     </motion.div>
   );

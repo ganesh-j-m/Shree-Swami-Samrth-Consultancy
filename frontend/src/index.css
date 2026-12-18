@@ -19,7 +19,7 @@
   .card { @apply rounded-2xl bg-white shadow-card border border-slate-100 transition-shadow duration-200; }
   .card-hover { @apply card transition duration-200 hover:-translate-y-1 hover:shadow-lg; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:cursor-not-allowed; }
-  .btn-primary { @apply btn bg-brand text-white shadow-sm shadow-brand/30 hover:bg-brand-dark hover:shadow-md hover:-translate-y-px; }
+  .btn-primary { @apply btn text-white shadow-md shadow-brand/30 hover:shadow-lg hover:-translate-y-px; background-image: linear-gradient(135deg, rgb(var(--brand)), rgb(var(--brand-dark))); }
   .btn-secondary { @apply btn bg-white text-slate-700 border border-slate-200 hover:bg-slate-50; }
   .btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
   .btn-ghost { @apply btn text-slate-600 hover:bg-slate-100; }
@@ -58,3 +58,35 @@ aside a svg { transition: transform .2s; } aside a:hover svg { transform: scale(
 @keyframes rowIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @keyframes shimmerBar { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ── Desktop polish: colour, depth, readability ── */
+.sidebar-bg { background: linear-gradient(180deg, rgb(var(--brand)) 0%, rgb(var(--brand-dark)) 100%); box-shadow: 4px 0 24px -12px rgb(0 0 0 / .35); }
+.portal-bg { background:
+  radial-gradient(900px 420px at 100% -80px, rgb(var(--brand) / .10), transparent 70%),
+  radial-gradient(700px 380px at 0% 110%, rgb(var(--brand) / .08), transparent 70%),
+  #f6f8fc; }
+.page-head { position: relative; padding: 18px 22px 18px 26px; border-radius: 18px; background: linear-gradient(110deg, #fff 55%, rgb(var(--brand-soft))); border: 1px solid rgb(var(--brand) / .12); box-shadow: 0 6px 20px -14px rgb(var(--brand) / .5); }
+.page-head::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 5px; border-radius: 0 6px 6px 0; background: linear-gradient(180deg, rgb(var(--brand)), #F67D20); }
+.card { box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 8px 24px -16px rgb(15 23 42 / .22); }
+/* coloured stat cards: each card in a grid gets its own accent */
+.stat { --acc: 246 125 32; position: relative; overflow: hidden; }
+.stat::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, rgb(var(--acc)), rgb(var(--acc) / .35)); }
+.stat::after { content: ""; position: absolute; right: -28px; bottom: -34px; width: 110px; height: 110px; border-radius: 50%; background: rgb(var(--acc) / .08); }
+.stat-icon { background: rgb(var(--acc) / .14); color: rgb(var(--acc)); }
+main .grid > .stat:nth-child(6n+1) { --acc: 246 125 32; } main .grid > .stat:nth-child(6n+2) { --acc: 37 99 235; }
+main .grid > .stat:nth-child(6n+3) { --acc: 5 150 105; } main .grid > .stat:nth-child(6n+4) { --acc: 147 51 234; }
+main .grid > .stat:nth-child(6n+5) { --acc: 225 29 72; } main .grid > .stat:nth-child(6n+6) { --acc: 217 119 6; }
+/* tables */
+main table thead tr { background: linear-gradient(90deg, rgb(var(--brand-soft)), #fff); }
+.th { @apply text-slate-600; }
+main tbody tr { transition: background-color .15s; }
+main tbody tr:hover { background: rgb(var(--brand-soft) / .7); }
+main tbody tr:nth-child(even) { background-color: rgb(248 250 252 / .7); }
+/* form controls are easier to hit and see on laptops */
+.input { @apply bg-white/90 shadow-sm; min-height: 42px; }
+select.input { cursor: pointer; }
+input[type="date"], input[type="month"] { accent-color: rgb(var(--brand)); }
+.label { @apply text-slate-600; }
+::selection { background: rgb(var(--brand) / .2); }
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: rgb(var(--brand) / .35); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; } ::-webkit-scrollbar-thumb:hover { background: rgb(var(--brand) / .6); background-clip: content-box; border: 2px solid transparent; }
+aside ul { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .3) transparent; }

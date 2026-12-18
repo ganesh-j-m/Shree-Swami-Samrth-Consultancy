@@ -92,42 +92,45 @@ export default function PortalLayout({ kind }: { kind: "student" | "admin" | "co
   const theme = kind === "student" ? "student" : kind === "college" ? "college" : user?.role === "SUPER_ADMIN" ? "super" : "admin";
   const items = (kind === "student" ? STUDENT_NAV : kind === "college" ? COLLEGE_NAV : ADMIN_NAV).filter((i) => (i.superOnly ? user?.role === "SUPER_ADMIN" : i.perm ? [i.perm].flat().some(can) : true));
 
+  const TILE = ["bg-orange-400/25 text-orange-200", "bg-sky-400/25 text-sky-200", "bg-emerald-400/25 text-emerald-200", "bg-fuchsia-400/25 text-fuchsia-200", "bg-amber-400/25 text-amber-200", "bg-rose-400/25 text-rose-200", "bg-violet-400/25 text-violet-200", "bg-teal-400/25 text-teal-200"];
+  const initials = (user?.fullName ?? user?.loginId ?? "U").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const roleLabel = user?.role === "SUPER_ADMIN" ? "Super Admin" : user?.role === "ADMIN" ? "Staff" : user?.role === "COLLEGE" ? "College" : "Student";
   const sidebar = (
     <nav className="flex h-full flex-col" aria-label="Sidebar">
       <div className="border-b border-white/10 px-4 py-4"><Link to="/" aria-label="Home"><Brand light small /></Link></div>
-      <div className="px-4 pt-3 text-[11px] font-semibold uppercase tracking-wider text-white/50">{theme === "super" ? "Super admin" : theme === "admin" ? "Staff panel" : theme === "college" ? "College portal" : "Student portal"}</div>
+      <div className="px-5 pt-4 text-[11px] font-bold uppercase tracking-widest text-white/60">{theme === "super" ? "Super admin" : theme === "admin" ? "Staff panel" : theme === "college" ? "College portal" : "Student portal"}</div>
       <ul className="flex-1 space-y-0.5 overflow-y-auto p-3">
-        {items.map((i) => (
+        {items.map((i, idx) => (
           <li key={i.to}>
             <NavLink to={i.to} end={i.end} onMouseEnter={() => warm(i.to)} onTouchStart={() => warm(i.to)} onClick={() => setOpen(false)}
-              className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition duration-150 active:scale-[.97] ${isActive ? "bg-white text-brand shadow-sm" : "text-white/80 hover:translate-x-0.5 hover:bg-white/10"}`}>
-              {i.icon}{i.label}
+              className={({ isActive }) => `group flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium transition duration-150 active:scale-[.97] ${isActive ? "bg-white text-brand shadow-md" : "text-white/85 hover:translate-x-0.5 hover:bg-white/10"}`}>
+              {({ isActive }) => (<><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition ${isActive ? "bg-brand text-white" : TILE[idx % TILE.length]}`}>{i.icon}</span><span className="truncate">{i.label}</span></>)}
             </NavLink>
           </li>
         ))}
       </ul>
-      <button onClick={async () => { await logout(); nav("/login"); }} className="m-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10"><LogOut size={18} />Sign out</button>
+      <button onClick={async () => { await logout(); nav("/login"); }} className="m-3 flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5 text-sm font-semibold text-white hover:bg-white/20"><LogOut size={18} />Sign out</button>
     </nav>
   );
 
   return (
-    <div data-theme={theme} className="min-h-screen lg:flex">
-      <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 bg-brand lg:block">{sidebar}</aside>
+    <div data-theme={theme} className="portal-bg min-h-screen lg:flex">
+      <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 sidebar-bg lg:block">{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal>
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="absolute left-0 top-0 h-full w-72 bg-brand">{sidebar}</aside>
+          <aside className="absolute left-0 top-0 h-full w-72 sidebar-bg">{sidebar}</aside>
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <header className="no-print sticky top-0 z-30 flex items-center gap-3 border-b border-slate-100 bg-white/90 px-4 py-2.5 backdrop-blur">
+        <header className="no-print sticky top-0 z-30 flex items-center gap-3 border-b border-slate-100 bg-white/90 px-4 py-3 shadow-sm backdrop-blur lg:px-8">
           <button className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu /></button>
           {kind === "admin" && <GlobalSearch />}
           <div className="flex-1" />
           <NotificationBell to={kind === "student" ? "/student/notifications" : kind === "college" ? "/college" : "/admin"} />
-          <div className="text-right text-sm leading-tight"><p className="font-semibold">{user?.fullName ?? user?.loginId}</p><p className="text-xs text-slate-500">{user?.loginId}</p></div>
+          <div className="flex items-center gap-3"><div className="hidden text-right text-sm leading-tight sm:block"><p className="font-semibold text-slate-800">{user?.fullName ?? user?.loginId}</p><p className="text-xs text-slate-500">{user?.loginId}</p></div><span className="hidden rounded-full bg-brand-soft px-2.5 py-1 text-xs font-bold text-brand md:inline">{roleLabel}</span><span className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-brand to-brand-dark text-sm font-bold text-white shadow-md ring-2 ring-white">{initials}</span></div>
         </header>
-        <main key={loc.pathname} className="page-in mx-auto max-w-7xl p-4 md:p-6"><Outlet /></main>
+        <main key={loc.pathname} className="page-in mx-auto max-w-[1500px] p-4 md:p-6 lg:p-8"><Outlet /></main>
       </div>
     </div>
   );
