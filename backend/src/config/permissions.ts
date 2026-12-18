@@ -19,6 +19,9 @@ export const PERMISSION_LIST = [
   ["certificates.manage", "Issue and view certificates"],
   ["tickets.manage", "Answer student support tickets"],
   ["content.manage", "Manage website content (stories, testimonials, enquiries)"],
+  ["payments.verify", "Verify QR registration payments, scholarship receipts and manage the payment QR"],
+  ["finance.audit", "View the financial audit ledger and audit reports"],
+  ["documents.manage", "Manage Important Documents & Instructions and the All Student Documents section"],
 ] as const;
 
 export type PermissionCode = (typeof PERMISSION_LIST)[number][0];

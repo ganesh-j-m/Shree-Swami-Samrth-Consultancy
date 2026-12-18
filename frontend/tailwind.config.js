@@ -10,7 +10,7 @@ export default {
         brown: "#BA5004",
         gold: "#BA5004",
       },
-      fontFamily: { sans: ["Poppins", "system-ui", "sans-serif"], display: ["Poppins", "system-ui", "sans-serif"] },
+      fontFamily: { sans: ["Poppins", "Noto Sans Devanagari", "system-ui", "sans-serif"], display: ["Poppins", "Noto Sans Devanagari", "system-ui", "sans-serif"] },
       keyframes: {
         float: { "0%,100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-14px)" } },
         marquee: { from: { transform: "translateX(0)" }, to: { transform: "translateX(-50%)" } },

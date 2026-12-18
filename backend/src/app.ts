@@ -15,6 +15,8 @@ import publicRoutes from "./routes/public";
 import common from "./routes/common";
 import student from "./routes/student";
 import college from "./routes/college";
+import { userRouter as announcements } from "./routes/announcements";
+import studentFlow from "./routes/student-flow";
 import admin from "./routes/admin";
 
 export function createApp() {
@@ -57,9 +59,11 @@ export function createApp() {
   app.use("/api/public", publicRoutes);
   app.use("/api/auth", auth);
   app.use("/api", common);
+  app.use("/api/student/flow", studentFlow);
   app.use("/api/student", student);
   app.use("/api/admin", admin);
   app.use("/api/college", college);
+  app.use("/api/announcements", announcements);
 
   // Single-port mode: if the frontend has been built (frontend/dist), serve it from here — much faster than the Vite dev server.
   const dist = path.resolve(__dirname, "../../frontend/dist");

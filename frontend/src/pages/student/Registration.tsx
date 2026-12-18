@@ -1,3 +1,4 @@
+import { QrPayment } from "@/components/QrPayment";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -199,13 +200,16 @@ function loadRazorpay() {
 
 function ReviewPay({ dash, prof, reload, onDone }: { dash: any; prof: any; reload(): Promise<void>; onDone(): void }) {
   const t = useToast();
+  const nav = useNavigate();
   const p = prof?.profile;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [agree, setAgree] = useState(false);
-  const missing = useMemo(() => [...(dash?.completion.missingFields ?? []), ...(dash?.completion.missingDocuments ?? []).map((d: string) => nice(d))], [dash]);
+  const qrModeEarly = dash?.registrationMode === "QR";
+  const missing = useMemo(() => [...(dash?.completion.missingFields ?? []), ...(qrModeEarly ? [] : (dash?.completion.missingDocuments ?? []).map((d: string) => nice(d)))], [dash]);
   const registered = dash?.student.status === "REGISTERED";
   const mock = dash?.paymentMode === "mock";
+  const qrMode = dash?.registrationMode === "QR";
 
   async function pay(mockOutcome?: "success" | "failure") {
     setBusy(true);
@@ -244,7 +248,15 @@ function ReviewPay({ dash, prof, reload, onDone }: { dash: any; prof: any; reloa
       <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600"><Check size={32} /></div>
       <h2 className="mt-4 text-xl font-bold">You are registered!</h2>
       <p className="mt-1 text-sm text-slate-500">Registration ID: <b>{dash?.student.registrationId ?? result?.registrationId}</b></p>
-      <div className="mt-5 flex justify-center gap-2"><button className="btn-primary" onClick={() => download("/student/certificate/pdf", "certificate.pdf").catch(t.err)}>Download certificate</button><button className="btn-secondary" onClick={onDone}>Go to dashboard</button></div>
+      <div className="mt-5 flex justify-center gap-2"><button className="btn-primary" onClick={() => nav("/student/application")}>Open my application</button><button className="btn-secondary" onClick={() => download("/student/certificate/pdf", "certificate.pdf").catch(t.err)}>Download certificate</button><button className="btn-secondary" onClick={onDone}>Go to dashboard</button></div>
+    </div>
+  );
+  if (qrMode) return (
+    <div className="space-y-5">
+      <h2 className="font-bold">Review your details</h2>
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">{rows.map(([k, v]) => <div key={k} className="flex justify-between border-b border-slate-100 py-1.5"><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v || "—"}</dd></div>)}</dl>
+      <h2 className="font-bold">Pay the registration fee</h2>
+      <QrPayment missing={missing} onChanged={reload} />
     </div>
   );
   return (

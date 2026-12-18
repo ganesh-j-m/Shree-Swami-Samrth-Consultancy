@@ -42,3 +42,12 @@ export const uploadSpreadsheet = multer({
     cb(ok ? null : (badRequest("Please upload an .xlsx file") as any), ok);
   },
 }).single("file");
+
+/** Required-document uploads: hard 300 KB limit, enforced here on the server regardless of what the browser checked. */
+export const MAX_DOC_BYTES = 300 * 1024;
+const slotMulter = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_DOC_BYTES, files: 1, fields: 10 } }).single("file");
+export const uploadSlotFile = (req: any, res: any, next: any) =>
+  slotMulter(req, res, (err: any) => {
+    if (err?.code === "LIMIT_FILE_SIZE") return next(badRequest("This file is larger than 300 KB. Please scan or compress it below 300 KB and upload again."));
+    next(err);
+  });

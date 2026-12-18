@@ -13,7 +13,7 @@ import { createPaymentOrder, mockCheckout, reportCheckoutFailure, verifyCheckout
 import { renderCertificatePdf, renderReceiptPdf } from "../services/documents-pdf";
 import { applyToScholarship, reportAwardReceived } from "../services/scholarship-flow";
 import { missingProfileFields, profileSchema, REQUIRED_DOCUMENTS, REQUIRED_PROFILE_FIELDS, serializeProfile, upsertProfile } from "../services/students";
-import { getSetting } from "../services/settings";
+import { getSetting, registrationPaymentMode } from "../services/settings";
 import { env } from "../config/env";
 
 const router = Router();
@@ -62,6 +62,7 @@ router.get(
       unreadNotifications: unread,
       upcomingDeadlines: deadlines,
       paymentMode: env.PAYMENT_MODE,
+      registrationMode: await registrationPaymentMode(),
     }));
   })
 );
@@ -109,7 +110,8 @@ router.post(
     const s = await prisma.student.findUniqueOrThrow({ where: { id: studentId }, include: { profile: true, documents: { where: { deletedAt: null } } } });
     const missing = missingProfileFields(s.profile as any);
     const have = new Set(s.documents.map((d) => d.type as string));
-    const missingDocuments = REQUIRED_DOCUMENTS.filter((d) => !have.has(d));
+    // QR mode: the full 14-slot document upload happens after the Admin confirms the payment, so only the profile gates payment.
+    const missingDocuments = (await registrationPaymentMode()) === "QR" ? [] : REQUIRED_DOCUMENTS.filter((d) => !have.has(d));
     if (missing.length || missingDocuments.length) throw badRequest("Please complete all required details and documents", { missing, missingDocuments });
     if (s.status === "DRAFT") await prisma.student.update({ where: { id: studentId }, data: { status: "SUBMITTED" } });
     res.json({ ok: true, status: s.status === "DRAFT" ? "SUBMITTED" : s.status });
@@ -131,7 +133,7 @@ router.patch(
 router.get(
   "/documents",
   asyncHandler(async (req, res) => {
-    res.json(await prisma.uploadedDocument.findMany({ where: { studentId: sid(req), deletedAt: null }, orderBy: { createdAt: "desc" }, select: { id: true, type: true, originalName: true, mimeType: true, sizeBytes: true, verificationStatus: true, remarks: true, createdAt: true } }));
+    res.json(await prisma.uploadedDocument.findMany({ where: { studentId: sid(req), slot: null, deletedAt: null }, orderBy: { createdAt: "desc" }, select: { id: true, type: true, originalName: true, mimeType: true, sizeBytes: true, verificationStatus: true, remarks: true, createdAt: true } }));
   })
 );
 
@@ -144,14 +146,14 @@ router.post(
     const { mime, ext, size } = validateUpload(req.file, { imageOnly: type === "PHOTO" });
     const studentId = sid(req);
     if (type === "OTHER") {
-      const n = await prisma.uploadedDocument.count({ where: { studentId, type, deletedAt: null } });
+      const n = await prisma.uploadedDocument.count({ where: { studentId, type, slot: null, deletedAt: null } });
       if (n >= 5) throw badRequest("You can upload at most 5 additional documents");
     }
     const key = `students/${studentId}/${randomUUID()}.${ext}`;
     await storage.put(key, req.file!.buffer, mime);
     const doc = await prisma.$transaction(async (tx) => {
       if ((SINGLE_DOCS as readonly string[]).includes(type)) {
-        await tx.uploadedDocument.updateMany({ where: { studentId, type, deletedAt: null }, data: { deletedAt: new Date() } }); // replaced by the new upload
+        await tx.uploadedDocument.updateMany({ where: { studentId, type, slot: null, deletedAt: null }, data: { deletedAt: new Date() } }); // replaced by the new upload
       }
       return tx.uploadedDocument.create({
         data: { studentId, type, originalName: safeFileName(req.file!.originalname), storageKey: key, mimeType: mime, sizeBytes: size, uploadedById: req.user!.id },

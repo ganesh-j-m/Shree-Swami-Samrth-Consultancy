@@ -88,6 +88,31 @@ enum PaymentStatus {
   SUCCESS
   FAILED
   REFUNDED
+  PENDING_VERIFICATION // QR payment: screenshot uploaded, waiting for Admin verification
+  REJECTED // QR payment: Admin rejected the proof (student may upload a corrected one)
+}
+
+enum ApplicationFormStatus {
+  DRAFT
+  INFO_SUBMITTED
+  SUBMITTED
+  UNDER_REVIEW
+  CORRECTION_REQUIRED
+  DOCUMENTS_VERIFIED
+  APPROVED
+  REJECTED
+}
+
+enum InfoDocStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum LedgerType {
+  REGISTRATION_FEE
+  SCHOLARSHIP_RECEIPT
+  ADJUSTMENT
 }
 
 enum NotificationChannel {
@@ -239,6 +264,7 @@ model Student {
   certificates   Certificate[]
   documents      UploadedDocument[]
   tickets        SupportTicket[]
+  finalApplication FinalApplication?
 
   @@index([status])
   @@index([academicYearId])
@@ -299,9 +325,13 @@ model UploadedDocument {
   verifiedAt         DateTime?
   remarks            String?
   uploadedById       String?
+  slot               String? // one of the 14 required-document slots (null = legacy / pre-registration upload)
+  version            Int                @default(1)
+  reuploadRequested  Boolean            @default(false)
   createdAt          DateTime           @default(now())
-  deletedAt          DateTime?
+  deletedAt          DateTime? // set when replaced by a newer version (the file itself is never deleted)
 
+  @@index([studentId, slot])
   @@index([studentId, type])
   @@index([verificationStatus])
 }
@@ -428,6 +458,17 @@ model Payment {
   refundReason    String?
   failureReason   String?
   recordedById    String? // set for offline payments recorded by super admin
+  // QR + screenshot flow
+  referenceId     String?              @unique // PAY-YYYY-NNNNNN, shown to the student
+  utr             String? // transaction / UTR number typed by the student
+  proofKey        String?
+  proofName       String?
+  proofMime       String?
+  submittedAt     DateTime?
+  reviewedById    String?
+  reviewedAt      DateTime?
+  rejectionReason String?
+  reviews         PaymentReview[]
   isDemo          Boolean              @default(false)
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
@@ -436,6 +477,18 @@ model Payment {
   @@index([studentId])
   @@index([status])
   @@index([createdAt])
+}
+
+model PaymentReview {
+  id        String   @id @default(uuid())
+  paymentId String
+  payment   Payment  @relation(fields: [paymentId], references: [id])
+  action    String // SUBMITTED | RESUBMITTED | APPROVED | REJECTED
+  byUserId  String?
+  remarks   String?
+  createdAt DateTime @default(now())
+
+  @@index([paymentId])
 }
 
 model PaymentTransaction {
@@ -576,4 +629,148 @@ model SystemSettings {
 model Counter {
   key   String @id
   value Int    @default(0)
+}
+
+// ───────────────────────────── Application workflow (post-registration) ─────────────────────────────
+
+model FinalApplication {
+  id             String                @id @default(uuid())
+  studentId      String                @unique
+  student        Student               @relation(fields: [studentId], references: [id])
+  status         ApplicationFormStatus @default(DRAFT)
+  data           Json                  @default("{}") // the 39 fields (bank account number stored encrypted)
+  step           Int                   @default(0)
+  currentVersion Int                   @default(0)
+  applicationRef String?               @unique
+  infoSubmittedAt DateTime?
+  submittedAt    DateTime? // final submission (information + all mandatory documents)
+  adminRemarks   String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  versions       FinalApplicationVersion[]
+
+  @@index([status])
+}
+
+model FinalApplicationVersion {
+  id            String           @id @default(uuid())
+  applicationId String
+  application   FinalApplication @relation(fields: [applicationId], references: [id])
+  version       Int
+  data          Json
+  note          String?
+  submittedById String?
+  createdAt     DateTime         @default(now())
+
+  @@unique([applicationId, version])
+}
+
+model InfoDocument {
+  id           String        @id @default(uuid())
+  title        String
+  description  String        @default("")
+  category     String        @default("INSTRUCTIONS")
+  status       InfoDocStatus @default(DRAFT)
+  storageKey   String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  version      Int           @default(1)
+  uploadedById String?
+  publishedAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([status])
+}
+
+model DocumentAccessLog {
+  id         String   @id @default(uuid())
+  documentId String
+  userId     String?
+  action     String // UPLOAD | VIEW | DOWNLOAD | VERIFY | REJECT | REPLACE
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([documentId])
+}
+
+model Announcement {
+  id             String   @id @default(uuid())
+  title          String
+  message        String
+  priority       String   @default("NORMAL") // LOW | NORMAL | HIGH | URGENT
+  publishAt      DateTime @default(now())
+  deadline       DateTime?
+  actionLink     String?
+  requiresAction Boolean  @default(false)
+  audience       Json
+  closedAt       DateTime?
+  createdById    String?
+  createdAt      DateTime @default(now())
+  recipients     AnnouncementRecipient[]
+
+  @@index([createdAt])
+}
+
+model AnnouncementRecipient {
+  id             String       @id @default(uuid())
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  readAt         DateTime?
+  completedAt    DateTime?
+  lastRemindedAt DateTime?
+
+  @@unique([announcementId, userId])
+  @@index([userId, readAt])
+}
+
+// ───────────────────────────── Scholarship receipts & financial ledger ─────────────────────────────
+
+model ScholarshipReceipt {
+  id          String             @id @default(uuid())
+  studentId   String? // null when no registration record matches (reported separately)
+  studentName String
+  studentMobile String
+  collegeId   Int
+  category    String?
+  amount      Decimal            @db.Decimal(12, 2)
+  paymentDate DateTime           @db.Date
+  txnRef      String             @unique
+  status      VerificationStatus @default(PENDING)
+  createdById String
+  verifiedById String?
+  verifiedAt  DateTime?
+  remarks     String?
+  createdAt   DateTime           @default(now())
+
+  @@index([collegeId, status])
+  @@index([studentId])
+}
+
+/// Append-only. A database trigger rejects UPDATE and DELETE; corrections are new ADJUSTMENT rows.
+model LedgerEntry {
+  id             String     @id @default(uuid())
+  type           LedgerType
+  amount         Decimal    @db.Decimal(14, 2) // signed effect on the total
+  previousAmount Decimal    @db.Decimal(14, 2)
+  newAmount      Decimal    @db.Decimal(14, 2)
+  difference     Decimal    @db.Decimal(14, 2)
+  txnRef         String?
+  refType        String
+  refId          String
+  studentId      String?
+  collegeId      Int?
+  createdById    String?
+  verifiedById   String?
+  reason         String?
+  adjustsEntryId String?
+  createdAt      DateTime   @default(now())
+
+  @@unique([type, refType, refId])
+  @@index([collegeId, createdAt])
+  @@index([studentId])
 }

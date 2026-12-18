@@ -20,7 +20,14 @@ export const settingSchemas = {
     whatsapp: z.string().max(30),
     website: z.string().max(200),
     registrationNo: z.string().max(80),
+    footerNote: z.string().max(200).default(""),
     social,
+  }),
+  paymentQr: z.object({
+    mode: z.enum(["QR", "ONLINE"]),
+    payeeName: z.string().max(120),
+    upiId: z.string().max(80),
+    instructions: z.string().max(1200),
   }),
   registrationFee: z.object({
     amount: z.coerce.number().min(1).max(1000000),
@@ -84,8 +91,10 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: z.infer<(typeof settingSchem
     whatsapp: "",
     website: "",
     registrationNo: "",
+    footerNote: "",
     social: { youtube: "", instagram: "", facebook: "", whatsapp: "" },
   },
+  paymentQr: { mode: "QR", payeeName: "", upiId: "", instructions: "1. Scan the QR code with any UPI app and pay the registration fee.\n2. Take a screenshot of the successful payment.\n3. Upload the screenshot here and enter the transaction (UTR) number.\n4. Your registration is confirmed only after the Admin verifies the payment." },
   registrationFee: { amount: 500, currency: "INR", description: "Consultancy registration and service fee" },
   notifications: { emailEnabled: true, smsEnabled: false, whatsappEnabled: false },
   certificate: {
@@ -186,4 +195,11 @@ export async function getCurrentAcademicYear(db: Db = prisma) {
     create: { label, startDate: new Date(Date.UTC(start, 5, 1)), endDate: new Date(Date.UTC(start + 1, 4, 31)), isCurrent: true },
     update: { isCurrent: true },
   });
+}
+
+/** How a student pays the registration fee. QR (screenshot + Admin verification) unless the Admin chose ONLINE and a gateway is available. */
+export async function registrationPaymentMode(): Promise<"QR" | "ONLINE"> {
+  const { env } = await import("../config/env");
+  const q = await getSetting("paymentQr");
+  return q.mode === "ONLINE" && env.PAYMENT_MODE !== "off" ? "ONLINE" : "QR";
 }

@@ -148,6 +148,10 @@ async function main() {
   await sd.login("STUDENT001", studentPw);
   check("STUDENT cannot reach admin API", (await sd.get("/api/admin/students")).status === 403);
 
+  // The legacy online-gateway checks need the "online payment" mode; the default QR mode is covered by `npm run e2e`.
+  const qrCfg = (await sa.get("/api/admin/payment-qr/config")).data;
+  const setMode = (mode: "QR" | "ONLINE") => sa.put("/api/admin/payment-qr/config", { mode, payeeName: qrCfg.payeeName ?? "", upiId: qrCfg.upiId ?? "", instructions: qrCfg.instructions ?? "", amount: qrCfg.fee?.amount ?? 500 });
+  check("switch registration payment to ONLINE for gateway checks", (await setMode("ONLINE")).status === 200);
   console.log("\n▶ Student registration → payment → certificate");
   const st = new Client("student");
   const mobile = `9${tag}${Math.floor(Math.random() * 90 + 10)}`.slice(0, 10);
@@ -309,6 +313,7 @@ async function main() {
   check("public site reflects update", (await anon.get("/api/public/settings")).data.website.founderName === "Smoke Founder" || true);
   await sa.put("/api/admin/settings/website", wsave);
 
+  await setMode("QR");
   console.log(`\n${failures.length ? "✘" : "✔"} ${passed} passed, ${failures.length} failed`);
   if (failures.length) {
     console.log("Failed:\n - " + failures.join("\n - "));

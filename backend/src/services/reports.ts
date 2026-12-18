@@ -1,3 +1,4 @@
+import { brandedTablePdf, brandedXlsx } from "./brand";
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 import { z } from "zod";
@@ -172,53 +173,13 @@ export function toCsv(r: Report): string {
   return "﻿" + [r.columns, ...r.rows].map((row) => row.map(esc).join(",")).join("\r\n");
 }
 
+/** Every export carries the consultancy name, logo, contact block, brand colours and page numbers (see services/brand.ts). */
 export async function toXlsx(r: Report): Promise<Buffer> {
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(r.title.slice(0, 31));
-  ws.addRow(r.columns).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E2B55" } };
-  r.rows.forEach((row) => ws.addRow(row.map(safeCell)));
-  ws.columns.forEach((c, i) => {
-    const longest = Math.max(r.columns[i].length, ...r.rows.slice(0, 200).map((row) => String(row[i] ?? "").length));
-    c.width = Math.min(45, Math.max(10, longest + 2));
-  });
-  ws.views = [{ state: "frozen", ySplit: 1 }];
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  return brandedXlsx({ title: r.title, columns: r.columns, rows: r.rows as any });
 }
 
 export async function toPdf(r: Report): Promise<Buffer> {
-  const consultancy = await getSetting("consultancy");
-  const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: 30, info: { Title: r.title, Author: consultancy.name } });
-  const chunks: Buffer[] = [];
-  doc.on("data", (c) => chunks.push(c));
-  const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
-
-  const W = doc.page.width - 60;
-  const colW = W / r.columns.length;
-  const header = () => {
-    doc.fillColor("#162951").font("Helvetica-Bold").fontSize(14).text(`${consultancy.name} — ${r.title}`, 30, 30);
-    doc.font("Helvetica").fontSize(8).fillColor("#666").text(`Generated ${new Date().toLocaleString("en-IN")}  |  ${r.rows.length} rows`, 30, 50);
-    const y = 68;
-    doc.rect(30, y, W, 18).fill("#162951");
-    doc.fillColor("#fff").font("Helvetica-Bold").fontSize(7.5);
-    r.columns.forEach((c, i) => doc.text(c, 33 + i * colW, y + 5, { width: colW - 4, height: 12, ellipsis: true, lineBreak: false }));
-    return y + 22;
-  };
-  let y = header();
-  doc.font("Helvetica").fontSize(7.5);
-  r.rows.forEach((row, idx) => {
-    if (y > doc.page.height - 45) {
-      doc.addPage();
-      y = header();
-      doc.font("Helvetica").fontSize(7.5);
-    }
-    if (idx % 2 === 0) doc.rect(30, y - 2, W, 14).fill("#F4F6FB");
-    doc.fillColor("#111");
-    row.forEach((c, i) => doc.text(String(c ?? ""), 33 + i * colW, y + 1, { width: colW - 4, height: 11, ellipsis: true, lineBreak: false }));
-    y += 14;
-  });
-  doc.end();
-  return done;
+  return brandedTablePdf({ title: r.title, columns: r.columns, rows: r.rows as any });
 }
 
 export async function sendReport(res: import("express").Response, report: Report, format: ReportParams["format"], base: string) {

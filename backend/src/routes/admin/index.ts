@@ -7,6 +7,9 @@ import payments from "./payments";
 import certificates from "./certificates";
 import notifications from "./notifications";
 import insights from "./insights";
+import workflow from "./workflow";
+import finance from "./finance";
+import { adminRouter as announcementsAdmin } from "../announcements";
 import { colleges, reference, scholarships } from "./catalog";
 import { content, settings, tickets } from "./system";
 
@@ -25,6 +28,9 @@ router.use("/settings", settings);
 router.use("/tickets", tickets);
 router.use("/content", content);
 router.use("/reference", reference);
+router.use("/", workflow);
+router.use("/finance", finance);
+router.use("/announcements", announcementsAdmin);
 router.use("/", applications);
 router.use("/", insights);
 

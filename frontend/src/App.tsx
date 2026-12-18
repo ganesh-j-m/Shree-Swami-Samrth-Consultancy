@@ -17,6 +17,8 @@ const ChangePassword = lazy(() => import("@/pages/ChangePassword"));
 
 const StudentHome = lazy(() => import("@/pages/student/Overview"));
 const Wizard = lazy(() => import("@/pages/student/Registration"));
+const StudentApplication = lazy(() => import("@/pages/student/Application"));
+const Messages = lazy(() => import("@/pages/common/Messages"));
 const StudentPayments = lazy(() => import("@/pages/student/Payments"));
 const StudentScholarships = lazy(() => import("@/pages/student/Scholarships"));
 const StudentApplications = lazy(() => import("@/pages/student/Applications"));
@@ -39,12 +41,22 @@ const Tickets = lazy(() => import("@/pages/admin/Tickets"));
 const Content = lazy(() => import("@/pages/admin/Content"));
 const Activity = lazy(() => import("@/pages/admin/Activity"));
 const Staff = lazy(() => import("@/pages/admin/Staff"));
+const PaymentVerification = lazy(() => import("@/pages/admin/PaymentVerification"));
+const InfoDocs = lazy(() => import("@/pages/admin/InfoDocs"));
+const StudentDocuments = lazy(() => import("@/pages/admin/StudentDocuments"));
+const AnnouncementsAdmin = lazy(() => import("@/pages/admin/AnnouncementsAdmin"));
+const FinanceAudit = lazy(() => import("@/pages/admin/Finance"));
+const FinanceOverview = lazy(() => import("@/pages/admin/Finance").then((m) => ({ default: m.FinanceOverview })));
+const FinanceCollege = lazy(() => import("@/pages/admin/Finance").then((m) => ({ default: m.FinanceCollege })));
 const Settings = lazy(() => import("@/pages/admin/Settings"));
 
 const CollegeHome = lazy(() => import("@/pages/college/Dashboard"));
 const CollegeStudents = lazy(() => import("@/pages/college/Students"));
 const CollegeStudentDetail = lazy(() => import("@/pages/college/StudentDetail"));
 const CollegeApplications = lazy(() => import("@/pages/college/Applications"));
+const CollegeRecords = lazy(() => import("@/pages/college/Records"));
+const CollegeReceipts = lazy(() => import("@/pages/college/Receipts"));
+const CollegeReports = lazy(() => import("@/pages/college/Reports"));
 const CollegeAccount = lazy(() => import("@/pages/college/Account"));
 
 /** Warm the other route chunks while the browser is idle, so later clicks open instantly. */
@@ -109,6 +121,8 @@ export default function App() {
           <Route path="/student" element={<PortalLayout kind="student" />}>
             <Route index element={<StudentHome />} />
             <Route path="registration" element={<Wizard />} />
+            <Route path="application" element={<StudentApplication />} />
+            <Route path="messages" element={<Messages />} />
             <Route path="payments" element={<StudentPayments />} />
             <Route path="scholarships" element={<StudentScholarships />} />
             <Route path="applications" element={<StudentApplications />} />
@@ -123,7 +137,11 @@ export default function App() {
             <Route index element={<CollegeHome />} />
             <Route path="students" element={<CollegeStudents />} />
             <Route path="students/:id" element={<CollegeStudentDetail />} />
+            <Route path="records" element={<CollegeRecords />} />
+            <Route path="receipts" element={<CollegeReceipts />} />
+            <Route path="reports" element={<CollegeReports />} />
             <Route path="applications" element={<CollegeApplications />} />
+            <Route path="messages" element={<Messages />} />
             <Route path="account" element={<CollegeAccount />} />
           </Route>
         </Route>
@@ -137,6 +155,13 @@ export default function App() {
             <Route path="applications" element={<NeedsPermission permission={["applications.manage","results.update"]}><Applications /></NeedsPermission>} />
             <Route path="verifications" element={<NeedsPermission permission={["awards.verify","results.update"]}><Verifications /></NeedsPermission>} />
             <Route path="payments" element={<NeedsPermission permission="payments.view"><Payments /></NeedsPermission>} />
+            <Route path="reg-payments" element={<NeedsPermission permission={["payments.view", "payments.verify"]}><PaymentVerification /></NeedsPermission>} />
+            <Route path="info-docs" element={<NeedsPermission permission="documents.manage"><InfoDocs /></NeedsPermission>} />
+            <Route path="student-documents" element={<NeedsPermission permission={["documents.manage", "documents.verify", "students.view"]}><StudentDocuments /></NeedsPermission>} />
+            <Route path="messages" element={<NeedsPermission permission="notifications.send"><AnnouncementsAdmin /></NeedsPermission>} />
+            <Route path="finance" element={<NeedsPermission permission={["finance.audit", "payments.verify", "reports.view"]}><FinanceOverview /></NeedsPermission>} />
+            <Route path="finance/colleges/:id" element={<NeedsPermission permission={["finance.audit", "payments.verify", "reports.view"]}><FinanceCollege /></NeedsPermission>} />
+            <Route path="finance/audit" element={<NeedsPermission permission={["finance.audit", "payments.verify"]}><FinanceAudit /></NeedsPermission>} />
             <Route path="certificates" element={<NeedsPermission permission="certificates.manage"><Certificates /></NeedsPermission>} />
             <Route path="notify" element={<NeedsPermission permission="notifications.send"><Notify /></NeedsPermission>} />
             <Route path="colleges" element={<NeedsPermission permission="colleges.manage"><Colleges /></NeedsPermission>} />

@@ -5,6 +5,7 @@ import { useFetch, useTitle } from "@/lib/hooks";
 import { download } from "@/lib/api";
 import { useToast } from "@/lib/toast";
 import { date, daysLeft, dateTime, inr } from "@/lib/format";
+import { Announcements } from "@/components/Announcements";
 import { Badge, ErrorBox, PageHeader, Skeleton, StatCard } from "@/components/ui";
 
 export default function Overview() {
@@ -34,6 +35,8 @@ export default function Overview() {
           </div>
         </div>
       )}
+      <Announcements limit={3} />
+      {registered && <div className="card mb-6 flex flex-wrap items-center gap-3 border-brand/30 bg-brand-soft p-4"><p className="min-w-[200px] flex-1 text-sm font-semibold">Your registration is confirmed. Download your confirmation, read the instructions, fill the final form and upload your documents.</p><Link to="/student/application" className="btn-primary">Open my application</Link></div>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard loading={loading} label="Registration" icon={<CheckCircle2 size={18} />} value={<Badge status={d?.student.status ?? "DRAFT"} />} />
         <StatCard loading={loading} label="Payment" icon={<CreditCard size={18} />} value={d?.payment ? <Badge status={d.payment.status} /> : <span className="text-base text-slate-400">Not paid</span>} hint={d?.payment?.paidAt && dateTime(d.payment.paidAt)} />

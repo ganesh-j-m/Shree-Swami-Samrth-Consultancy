@@ -20,9 +20,18 @@ Rule: Neon and Render in the SAME region (Singapore). Frontend calls `/api` on i
   JWT_SECRET=<random 48+ chars>
   DATA_ENCRYPTION_KEY=<64 hex chars>   (openssl rand -hex 32)
   STORAGE_DRIVER=cloudinary, CLOUDINARY_URL=cloudinary://key:secret@cloud   (Render disk is wiped on deploy; local uploads are lost)
-  PAYMENT_MODE=razorpay, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET   (production refuses to start without these)
+  PAYMENT_MODE=off   (use this if you only collect fees via the Admin-verified QR; the QR mode is the default in Admin settings)
+  OR PAYMENT_MODE=razorpay, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET   (production refuses to start without these)
   SMTP_* (email) optional
 - Razorpay webhook URL: https://<render-domain>/api/payments/webhook (check README for the exact path)
+
+## 2b. Upgrading a LIVE database to the registration-workflow release
+1. Back up first: `cd backend && npm run backup` (needs `pg_dump`) or use Neon's branch/restore.
+2. `npx prisma migrate deploy` (applies `0003_registration_workflow`; idempotent; also grants the new permissions payments.verify / finance.audit / documents.manage to existing Admin users) -- or run `prisma/migrations/0003_registration_workflow/migration.sql` with psql.
+3. `npx prisma generate`, then push to GitHub; Render and Vercel redeploy.
+4. Admin -> Registration payments -> QR settings: upload the QR image, set UPI id, fee and instructions.
+5. Admin -> Settings -> Consultancy: set contact details, footer note and logo (used on every PDF/Excel).
+Note: the hourly reminder job runs inside the API process, so it does not run while a free Render instance sleeps.
 
 ## 3. Vercel (frontend)
 - Root directory: `frontend`, framework Vite, build `npm run build`, output `dist`.

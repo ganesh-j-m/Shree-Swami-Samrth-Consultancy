@@ -22,7 +22,7 @@ const schema = z.object({
   UPLOAD_DIR: z.string().default("./uploads"),
   CLOUDINARY_URL: z.string().optional(),
 
-  PAYMENT_MODE: z.enum(["razorpay", "mock"]).default("mock"),
+  PAYMENT_MODE: z.enum(["razorpay", "mock", "off"]).default("mock"),
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
@@ -55,9 +55,12 @@ export const isProd = env.NODE_ENV === "production";
 
 if (isProd) {
   const problems: string[] = [];
-  if (env.PAYMENT_MODE !== "razorpay") problems.push("PAYMENT_MODE must be 'razorpay' in production");
-  if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) problems.push("RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are required");
-  if (!env.RAZORPAY_WEBHOOK_SECRET) problems.push("RAZORPAY_WEBHOOK_SECRET is required");
+  // PAYMENT_MODE=off → registration is paid by QR + screenshot and verified by an Admin (no gateway needed).
+  if (env.PAYMENT_MODE === "mock") problems.push("PAYMENT_MODE must be 'razorpay' or 'off' in production (mock is for development only)");
+  if (env.PAYMENT_MODE === "razorpay") {
+    if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) problems.push("RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are required");
+    if (!env.RAZORPAY_WEBHOOK_SECRET) problems.push("RAZORPAY_WEBHOOK_SECRET is required");
+  }
   if (/change|example|secret/i.test(env.JWT_SECRET)) problems.push("JWT_SECRET looks like a placeholder");
   if (/^0+$/.test(env.DATA_ENCRYPTION_KEY)) problems.push("DATA_ENCRYPTION_KEY is the all-zero placeholder");
   if (!env.FRONTEND_URL.startsWith("https://")) problems.push("FRONTEND_URL must be https in production");

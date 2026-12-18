@@ -5,7 +5,8 @@ import { prisma, Prisma, Tx } from "../lib/prisma";
 import { badRequest, conflict, HttpError, notFound } from "../lib/http";
 import { hmacHex, safeEqual, sha256 } from "../lib/crypto";
 import { newCertificateNo, newReceiptNo, newRegistrationId } from "../lib/ids";
-import { getCurrentAcademicYear, getSetting } from "./settings";
+import { getCurrentAcademicYear, getSetting, registrationPaymentMode } from "./settings";
+import { collegeOfStudent, postLedger } from "./ledger";
 import { notifyStudent, NotificationType } from "./notify";
 import { missingProfileFields, REQUIRED_DOCUMENTS } from "./students";
 import { audit } from "../lib/audit";
@@ -44,6 +45,7 @@ export async function assertReadyForPayment(studentId: string) {
 // ─────────────────────────── Create order ───────────────────────────
 
 export async function createPaymentOrder(studentId: string) {
+  if ((await registrationPaymentMode()) !== "ONLINE") throw new HttpError(409, "Online payment is not enabled. Please pay by scanning the QR code and upload the screenshot.", "QR_PAYMENT_ONLY");
   const student = await assertReadyForPayment(studentId);
   const [fee, year] = await Promise.all([getSetting("registrationFee"), getCurrentAcademicYear()]);
 
@@ -102,7 +104,9 @@ type SuccessArgs = {
   paymentId: string;
   razorpayPaymentId?: string;
   signature?: string;
-  source: "CHECKOUT_VERIFY" | "WEBHOOK" | "OFFLINE" | "RECONCILE";
+  source: "CHECKOUT_VERIFY" | "WEBHOOK" | "OFFLINE" | "RECONCILE" | "QR_VERIFIED";
+  verifiedById?: string;
+  inTx?: (tx: Tx) => Promise<void>;
   method?: string;
   payload?: Prisma.InputJsonValue;
   recordedById?: string;
@@ -168,6 +172,10 @@ export async function markPaymentSuccess(a: SuccessArgs) {
       data: { status: "SUCCESS", paidAt: new Date(), method: a.method === "OFFLINE" ? "OFFLINE" : payment.method, failureReason: null, recordedById: a.recordedById },
     });
     const reg = await finalizeRegistration(tx, payment.studentId);
+    if (payment.purpose === PURPOSE) {
+      await postLedger(tx, { type: "REGISTRATION_FEE", amount: Number(payment.amount), refType: "Payment", refId: payment.id, txnRef: payment.receiptNo, studentId: payment.studentId, collegeId: await collegeOfStudent(tx, payment.studentId), createdById: a.recordedById ?? a.verifiedById, verifiedById: a.verifiedById, reason: `Registration fee (${a.source})` });
+    }
+    if (a.inTx) await a.inTx(tx);
     return { already: false as const, payment: updated, reg };
   });
 
@@ -301,6 +309,8 @@ async function applyRefund(paymentId: string, reason: string, byUserId: string |
   await prisma.$transaction(async (tx) => {
     await tx.payment.update({ where: { id: paymentId }, data: { status: "REFUNDED", refundedAt: new Date(), refundReason: reason } });
     await tx.paymentTransaction.create({ data: { paymentId, status: "REFUNDED", source: "REFUND", amount: payment.amount, razorpayRefundId: refundId, payload: { reason } } });
+    const fee = await tx.ledgerEntry.findUnique({ where: { type_refType_refId: { type: "REGISTRATION_FEE", refType: "Payment", refId: paymentId } } });
+    if (fee) await postLedger(tx, { type: "ADJUSTMENT", amount: -Number(payment.amount), previousAmount: Number(payment.amount), refType: "PaymentRefund", refId: paymentId, txnRef: payment.receiptNo, studentId: payment.studentId, collegeId: fee.collegeId, createdById: byUserId, verifiedById: byUserId, reason, adjustsEntryId: fee.id });
     await tx.certificate.updateMany({ where: { studentId: payment.studentId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: "Registration fee refunded" } });
     await tx.student.update({ where: { id: payment.studentId }, data: { status: "SUBMITTED" } });
     await audit(null, { action: "payment.refund", entity: "Payment", entityId: paymentId, details: { reason } }, tx, byUserId);

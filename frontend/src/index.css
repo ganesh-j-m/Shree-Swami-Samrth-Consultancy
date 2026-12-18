@@ -90,3 +90,7 @@ input[type="date"], input[type="month"] { accent-color: rgb(var(--brand)); }
 ::selection { background: rgb(var(--brand) / .2); }
 ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: rgb(var(--brand) / .35); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; } ::-webkit-scrollbar-thumb:hover { background: rgb(var(--brand) / .6); background-clip: content-box; border: 2px solid transparent; }
 aside ul { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .3) transparent; }
+
+/* Marathi (Devanagari) needs more line height than Latin to stay readable */
+.mr { font-family: "Noto Sans Devanagari", "Poppins", sans-serif; line-height: 1.85; }
+.msg-body { white-space: pre-wrap; line-height: 1.85; font-size: 0.95rem; }

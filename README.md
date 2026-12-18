@@ -8,6 +8,18 @@ A full-stack web application for a private scholarship consultancy: public websi
 
 ---
 
+## 0. Registration-workflow release (this upgrade)
+
+**Implemented (all against the real backend/DB):** QR registration payment with screenshot + UTR + Admin approve/reject (registration confirmed only after approval); automatic confirmation PDF; Important Documents & Instructions (upload/replace/publish/archive); 39-field Final Information Form (draft, conditional validation, review, submit-lock, versioned corrections, PDF); 14 document slots with 300 KB limit enforced in browser and server, content sniffing, history; final submission + application ID + status flow; Admin "All student documents" (college → student → record, verify/reject/re-upload, ZIP/PDF); College dashboard (May–April analytics, records, received payments, 9 reports); Central Admin finance dashboard with 20 s auto-refresh; immutable ledger (DB trigger) + adjustments + reconciliation + audit reports; announcements with priority/deadline/action link, read/pending/completed/overdue, hourly reminders; branded PDF/Excel everywhere (logo, contacts, footer, page numbers); backup/restore scripts; RBAC with new permissions.
+
+**Tested (automated, real API + Postgres 16):** `npm run smoke` 121/121, `npm run e2e` 99/99, `npm run e2e:finance` 78/78, backend + frontend `tsc` and `vite build` clean; Chromium screenshots of all new pages at 1440 px and 390 px: no JS errors, no horizontal overflow; backup → restore into a scratch DB reproduced identical row counts.
+
+**NOT tested / limitations:** real Android device; live Neon/Render/Vercel; Razorpay, SMTP, SMS, Cloudinary (need your credentials); 5,000-student load test (schema is indexed, but not benchmarked). PDFs use Latin fonts, so Marathi text inside generated PDFs shows as "?" (the web UI renders Marathi with Noto Sans Devanagari). The reminder job runs inside the API process and sleeps with a free Render instance. Certificate/receipt PDFs are single page without page numbers; tabular reports have "page x of y". The certificate states it is a registration with the consultancy only. Cloudinary replacing the same logo key may need overwrite enabled. Backup needs `pg_dump` installed. Details: `docs/API.md`, `docs/DEPLOY-VERCEL-RENDER.md` (section 2b = how to upgrade a live DB).
+
+Commands: `npm run e2e`, `npm run e2e:finance`, `npm run backup`, `npm run restore -- <dir> --yes`. Set `PAYMENT_MODE=off` in production if you do not use Razorpay.
+
+---
+
 ## 1. Honest status — read this first
 
 What was **actually run and verified** while building this:

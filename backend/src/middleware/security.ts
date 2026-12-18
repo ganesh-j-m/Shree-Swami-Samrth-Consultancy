@@ -71,5 +71,6 @@ export const loginLimiter = limiter(15, 15, "Too many login attempts. Try again 
 export const registerLimiter = limiter(60, 20, "Too many registrations from this network. Try again later.");
 export const publicFormLimiter = limiter(15, 10, "Too many submissions. Try again later.");
 export const verifyLimiter = limiter(10, 40, "Too many verification attempts. Try again later.");
+export const slotUploadLimiter = limiter(80, 60, "Too many uploads. Try again later.");
 export const uploadLimiter = limiter(15, 60, "Too many uploads. Try again later.");
 export const passwordResetLimiter = limiter(60, 8, "Too many reset requests. Try again later.");
